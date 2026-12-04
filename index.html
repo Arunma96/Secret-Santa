@@ -1,0 +1,27 @@
+<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>
+<title>Secret Santa V4</title>
+<style>
+body{margin:0;font-family:Segoe UI,sans-serif;min-height:100vh;overflow-x:hidden;background:url('https://images.unsplash.com/photo-1512389142860-9c449e58a543?q=80&w=1600&auto=format&fit=crop') center/cover fixed no-repeat}
+body:before{content:'';position:fixed;inset:0;background:rgba(0,0,0,.45)}
+#app,.wrap{position:relative;z-index:2}.wrap{max-width:1100px;margin:auto;padding:20px}.hero{text-align:center;color:#fff}.card{background:rgba(255,255,255,.96);padding:24px;border-radius:20px;box-shadow:0 10px 30px rgba(0,0,0,.3)}
+textarea,input,button{width:100%;padding:12px;margin:8px 0;box-sizing:border-box;border-radius:10px}button{background:#c1121f;color:#fff;border:none;font-weight:700;cursor:pointer}.secondary{background:#555}.link{background:#eef6ff;padding:10px;border-radius:10px;margin:10px 0;word-break:break-all}.hidden{display:none}
+.snow{position:fixed;inset:0;pointer-events:none;z-index:1}.flake{position:absolute;color:#fff;animation:fall linear infinite}@keyframes fall{to{transform:translateY(110vh)}}
+</style></head><body><div class='snow' id='snow'></div><div class='wrap'><div id='app'></div></div><script>
+for(let i=0;i<50;i++){let f=document.createElement('div');f.className='flake';f.textContent='❄';f.style.left=Math.random()*100+'%';f.style.top='-20px';f.style.animationDuration=(4+Math.random()*8)+'s';document.getElementById('snow').appendChild(f)}
+const app=document.getElementById('app');
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a}
+function b64(buf){return btoa(String.fromCharCode(...new Uint8Array(buf)))}
+function ub64(s){return Uint8Array.from(atob(s),c=>c.charCodeAt(0))}
+async function enc(t,k){const iv=crypto.getRandomValues(new Uint8Array(12));const key=await crypto.subtle.importKey('raw',k,'AES-GCM',false,['encrypt']);const e=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(t));return{iv:b64(iv),data:b64(e)}}
+async function dec(d,i,k){const key=await crypto.subtle.importKey('raw',k,'AES-GCM',false,['decrypt']);const r=await crypto.subtle.decrypt({name:'AES-GCM',iv:ub64(i)},key,ub64(d));return new TextDecoder().decode(r)}
+function download(name,data){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data]));a.download=name;a.click();}
+function saveHistory(d){try{localStorage.setItem('ss_v4',JSON.stringify(d));}catch(e){}}
+function loadHistory(){try{return JSON.parse(localStorage.getItem('ss_v4')||'[]')}catch(e){return[]}}
+async function organizer(){let history=loadHistory();app.innerHTML=`<div class='hero'><h1>🎅 Secret Santa V4 🎁</h1><p>Snow, History & Encrypted Links</p></div><div class='card'><textarea id='namesBox' rows='10' placeholder='One participant per line'></textarea><button id='gen'>Generate Draw</button><button id='csv'>Download CSV</button><button class='secondary' id='reset'>Reset & Clear History</button><div id='res'></div></div>`;
+document.getElementById('reset').onclick=()=>{try{localStorage.removeItem('ss_v4')}catch(e){} location.href=location.pathname};
+let generated=history;if(history.length){document.getElementById('res').innerHTML='<h2>Previous Draw</h2>'+history.map(x=>`<div class="link"><b>${x.name}</b><br>${x.link}</div>`).join('');}
+document.getElementById('csv').onclick=()=>generated.length?download('secret-santa-links.csv','Name,Link\n'+generated.map(x=>`"${x.name}","${x.link}"`).join('\n')):alert('Generate draw first');
+document.getElementById('gen').onclick=async()=>{const p=document.getElementById('namesBox').value.split(/\r?\n/).map(v=>v.trim()).filter(Boolean);if(p.length<2)return alert('Need at least 2 participants');let r=[...p],ok=false;while(!ok){shuffle(r);ok=p.every((n,i)=>n!==r[i])}generated=[];let h='<h2>Private Links</h2>';for(let i=0;i<p.length;i++){const k=crypto.getRandomValues(new Uint8Array(32));const e=await enc(JSON.stringify({name:p[i],target:r[i]}),k);const link=location.origin+location.pathname+'#'+encodeURIComponent(JSON.stringify({k:b64(k),i:e.iv,d:e.data}));generated.push({name:p[i],link});const wa='https://wa.me/?text='+encodeURIComponent('🎅 Your Secret Santa link: '+link);h+=`<div class='link'><b>${p[i]}</b><br>${link}<br><button onclick="navigator.clipboard.writeText('${link}')">Copy Link</button> <a target='_blank' href='${wa}'>WhatsApp</a></div>`;}saveHistory(generated);document.getElementById('res').innerHTML=h;};}
+async function participant(){try{const p=JSON.parse(decodeURIComponent(location.hash.slice(1)));const info=JSON.parse(await dec(p.d,p.i,ub64(p.k)));app.innerHTML=`<div class='hero'><h1>🎄 Secret Santa Reveal 🎄</h1></div><div class='card'><h2>Hello ${info.name}!</h2><button id='rev'>Reveal My Recipient</button><div id='gift' class='hidden'><h1>🎁 ${info.target}</h1><p>Keep it secret 🤫</p></div></div>`;document.getElementById('rev').onclick=()=>document.getElementById('gift').classList.remove('hidden');}catch(e){organizer();}}
+window.addEventListener('DOMContentLoaded',()=>location.hash?participant():organizer());
+</script></body></html>
